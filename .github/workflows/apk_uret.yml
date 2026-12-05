@@ -1,0 +1,125 @@
+name: TV Kumanda APK Uretici
+​on:
+push:
+branches: [ "main", "master" ]
+workflow_dispatch:
+​permissions:
+contents: write
+​jobs:
+build-apk:
+runs-on: ubuntu-latest
+​steps:
+- name: Depoyu Cek
+uses: actions/checkout@v4
+​- name: Java 17 Kur
+uses: actions/setup-java@v4
+with:
+distribution: 'temurin'
+java-version: '17'
+​- name: Android SDK Hazirla
+uses: android-actions/setup-android@v3
+​- name: SDK Lisanslarini Onayla
+run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+​- name: Gradle 8.7 Kur
+uses: gradle/actions/setup-gradle@v4
+with:
+gradle-version: '8.7'
+​- name: Android Proje Yapisini Otomatik Olustur
+run: |
+mkdir -p app/src/main/java/com/tvgamepad
+cp MainActivity.kt app/src/main/java/com/tvgamepad/MainActivity.kt
+​cat << 'EOF' > settings.gradle.kts
+pluginManagement {
+repositories {
+google()
+mavenCentral()
+gradlePluginPortal()
+}
+}
+dependencyResolutionManagement {
+repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+repositories {
+google()
+mavenCentral()
+}
+}
+rootProject.name = "TVGamepad"
+include(":app")
+EOF
+​cat << 'EOF' > gradle.properties
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+EOF
+​cat << 'EOF' > build.gradle.kts
+plugins {
+id("com.android.application") version "8.5.2" apply false
+id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+EOF
+​cat << 'EOF' > app/build.gradle.kts
+plugins {
+id("com.android.application")
+id("org.jetbrains.kotlin.android")
+}
+​android {
+namespace = "com.tvgamepad"
+compileSdk = 34
+​defaultConfig {
+applicationId = "com.tvgamepad"
+minSdk = 28
+targetSdk = 34
+versionCode = 1
+versionName = "1.0"
+}
+​compileOptions {
+sourceCompatibility = JavaVersion.VERSION_17
+targetCompatibility = JavaVersion.VERSION_17
+}
+​kotlinOptions {
+jvmTarget = "17"
+}
+}
+EOF
+​cat << 'EOF' > app/src/main/AndroidManifest.xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+​<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+<uses-permission android:name="android.permission.VIBRATE" />
+​<uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+<uses-feature android:name="android.hardware.touchscreen.multitouch" android:required="false" />
+​<application
+android:label="TV Kumandam"
+android:icon="@android:drawable/ic_menu_compass"
+android:allowBackup="true"
+android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+​<activity
+android:name=".MainActivity"
+android:exported="true"
+android:screenOrientation="sensorLandscape"
+android:configChanges="orientation|screenSize|keyboardHidden">
+<intent-filter>
+<action android:name="android.intent.action.MAIN" />
+<category android:name="android.intent.category.LAUNCHER" />
+</intent-filter>
+</activity>
+</application>
+</manifest>
+EOF
+​- name: APK Dosyasini Derle
+run: gradle assembleDebug --no-daemon
+​- name: APK Dosyasini Adlandir
+run: cp app/build/outputs/apk/debug/app-debug.apk TV_Oyun_Kumandasi.apk
+​- name: Yedek Artifact Yukle
+uses: actions/upload-artifact@v4
+with:
+name: TV-Oyun-Kumandasi-APK
+path: TV_Oyun_Kumandasi.apk
+​- name: Dogrudan Indirilebilir APK Yayinla
+env:
+GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+run: |
+gh release delete v1.0 -y --cleanup-tag || true
+gh release create v1.0 TV_Oyun_Kumandasi.apk --title "TV Oyun Kumandası v1.0 (APK)" --notes "Aşağıdaki TV_Oyun_Kumandasi.apk dosyasına dokunarak doğrudan Android telefonunuza indirip kurabilirsiniz."
